@@ -3,7 +3,7 @@ from typing import Dict, Any
 
 from bs4 import BeautifulSoup, SoupStrainer
 
-from mediaflow_proxy.extractors.base import BaseExtractor
+from mediaflow_proxy.extractors.base import BaseExtractor, ExtractorError
 
 
 class OkruExtractor(BaseExtractor):
@@ -28,6 +28,8 @@ class OkruExtractor(BaseExtractor):
             final_url = (
                 metadata.get("hlsMasterPlaylistUrl") or metadata.get("hlsManifestUrl") or metadata.get("ondemandHls")
             )
+            if not final_url:
+                raise ExtractorError("OKRU: no HLS URL in flashvars.metadata")
             self.base_headers["referer"] = url
             return {
                 "destination_url": final_url,
