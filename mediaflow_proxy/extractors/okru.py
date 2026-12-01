@@ -21,7 +21,10 @@ class OkruExtractor(BaseExtractor):
             div = soup.find("div", {"data-module": "OKVideo"})
             data_options = div.get("data-options")
             data = json.loads(data_options)
-            metadata = json.loads(data["flashvars"]["metadata"])
+            metadata = data["flashvars"]["metadata"]
+            # ok.ru now sends flashvars.metadata as an object; older pages sent it as a JSON string
+            if isinstance(metadata, str):
+                metadata = json.loads(metadata)
             final_url = (
                 metadata.get("hlsMasterPlaylistUrl") or metadata.get("hlsManifestUrl") or metadata.get("ondemandHls")
             )
