@@ -190,6 +190,7 @@ async def _start(stack, local, video, audio, start):
     modes = [False] if copy or not settings.transcode_prefer_gpu else [True]
     if modes == [True] and settings.ffmpeg_cpu_fallback:
         modes.append(False)
+    timed_out = False
     for gpu in modes:
         args = _command(local, video, audio, start, gpu)
         if gpu and not os.access(DEVICE, os.R_OK | os.W_OK):
@@ -214,8 +215,10 @@ async def _start(stack, local, video, audio, start):
                         )
                         return p, bytes(prefix)
             except asyncio.TimeoutError:
-                raise HTTPException(504, "FFmpeg startup timed out") from None
+                timed_out = True
         log.warning("FFmpeg failed before the first fragment (vaapi=%s)", gpu)
+    if timed_out:
+        raise HTTPException(504, "FFmpeg startup timed out")
     raise HTTPException(503, "No working video encoder")
 
 

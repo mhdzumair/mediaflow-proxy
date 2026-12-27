@@ -268,7 +268,8 @@ docker run --rm --network none --device /dev/dri/renderD128 \
   across workers using the same temporary directory. Excess requests return 503.
 * `FFMPEG_GENERATED_STREAMS=true` opts new batch URLs from `/generate_urls` into
   codec checks for MKV, MP4, M4V and WebM filenames. Explicit `transcode` values
-  take precedence. This setting applies to every client of the instance.
+  take precedence. Automatic mode skips probing for hosts with an active
+  rate-limit handler so HEAD and GET use the regular proxy's coordination.
 * Automatic mode leaves PQ and HLG video alone. Explicit conversion rejects
   these sources because the pipeline does not perform tone mapping. H.264
   8-bit 4:2:0 with AAC or no audio goes through the usual proxy in automatic

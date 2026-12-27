@@ -22,6 +22,10 @@ class RateLimitHandler:
     """
 
     @property
+    def requires_coordination(self) -> bool:
+        return self.cooldown_seconds > 0 or self.use_head_cache or self.use_stream_gate
+
+    @property
     def cooldown_seconds(self) -> int:
         """
         Duration in seconds to wait between upstream connections.
