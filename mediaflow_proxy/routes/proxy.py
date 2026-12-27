@@ -748,10 +748,22 @@ async def proxy_stream_endpoint(
     if stream_hostname:
         await _check_not_internal_address(stream_hostname)
 
-    # Handle transcode mode — transcode uses time-based seeking, not byte ranges
+    # Time-based seeking only applies to converted responses.
+    automatic = (
+        settings.ffmpeg_generated_streams
+        and request.query_params.get("ffmpeg_auto") == "1"
+        and "transcode" not in request.query_params
+    )
+    if transcode and not settings.enable_transcode:
+        raise HTTPException(status_code=503, detail="Transcoding support is disabled")
+    if settings.enable_transcode and settings.transcode_backend == "ffmpeg" and (transcode or automatic):
+        from mediaflow_proxy.remuxer.ffmpeg_stream import stream_mp4
+
+        converted = await stream_mp4(request, destination, proxy_headers.request, start or 0.0, automatic=automatic)
+        if converted is not None:
+            return converted
+
     if transcode:
-        if not settings.enable_transcode:
-            raise HTTPException(status_code=503, detail="Transcoding support is disabled")
         HTTPMediaSource, handle_transcode, _, _, _ = _load_transcode_components()
         transcode_headers = dict(proxy_headers.request)
         transcode_headers.pop("range", None)

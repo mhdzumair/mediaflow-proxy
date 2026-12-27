@@ -101,6 +101,10 @@ class Settings(BaseSettings):
 
     # Transcode settings
     enable_transcode: bool = True  # Whether to enable on-the-fly transcoding endpoints (MKV→fMP4, HLS VOD).
+    transcode_backend: Literal["pyav", "ffmpeg"] = "pyav"
+    ffmpeg_cpu_fallback: bool = False
+    ffmpeg_max_sessions: int = Field(1, ge=1, le=16)
+    ffmpeg_generated_streams: bool = False
     transcode_prefer_gpu: bool = True  # Prefer GPU acceleration (NVENC/VideoToolbox/VAAPI) when available.
     transcode_video_bitrate: str = "4M"  # Target video bitrate for re-encoding (e.g. "4M", "2000k").
     transcode_audio_bitrate: int = 192000  # AAC audio bitrate in bits/s for the Python transcode pipeline.
