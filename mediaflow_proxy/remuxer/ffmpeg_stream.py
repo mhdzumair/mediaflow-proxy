@@ -200,9 +200,14 @@ async def _start(stack, local, video, audio, start):
             # Wait for actual media before committing HTTP headers. An encoder
             # can emit an MP4 header and still fail on the first frame.
             prefix = bytearray()
+            loop = asyncio.get_running_loop()
+            deadline = loop.time() + 25
             try:
                 while len(prefix) < 4194304:
-                    chunk = await asyncio.wait_for(p.stdout.read(65536), 25)
+                    remaining = deadline - loop.time()
+                    if remaining <= 0:
+                        raise asyncio.TimeoutError
+                    chunk = await asyncio.wait_for(p.stdout.read(65536), remaining)
                     if not chunk:
                         break
                     prefix.extend(chunk)

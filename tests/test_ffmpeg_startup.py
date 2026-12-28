@@ -49,6 +49,42 @@ async def test_vaapi_timeout(monkeypatch, tmp_path, fallback, cpu_ready):
     assert events == expected
 
 
+async def test_partial_output_does_not_extend_startup_deadline(monkeypatch, tmp_path):
+    monkeypatch.setattr(ff, "DEVICE", str(tmp_path))
+    monkeypatch.setattr(ff.settings, "transcode_prefer_gpu", True)
+    monkeypatch.setattr(ff.settings, "ffmpeg_cpu_fallback", True)
+    now = 0
+    budgets = []
+
+    async def wait_for(read, timeout):
+        nonlocal now
+        budgets.append(timeout)
+        delay, chunk = await read
+        now += min(timeout, delay)
+        if delay > timeout:
+            raise asyncio.TimeoutError
+        return chunk
+
+    clock = SimpleNamespace(time=lambda: now)
+    monkeypatch.setattr(
+        ff,
+        "asyncio",
+        SimpleNamespace(get_running_loop=lambda: clock, wait_for=wait_for, TimeoutError=asyncio.TimeoutError),
+    )
+
+    @asynccontextmanager
+    async def process(*args):
+        # Both GPU reads would succeed under separate 25-second timeouts.
+        chunks = [(15, b"ftyp"), (15, b"mdat")] if "h264_vaapi" in args else [(1, b"mdat")]
+        yield SimpleNamespace(stdout=SimpleNamespace(read=AsyncMock(side_effect=chunks)))
+
+    monkeypatch.setattr(ff, "_process", process)
+    async with AsyncExitStack() as stack:
+        _, prefix = await ff._start(stack, "local", {"index": 0, "codec_name": "hevc"}, None, 0)
+        assert budgets == [25, 10, 25]
+        assert prefix == b"mdat"
+
+
 @pytest.mark.parametrize("method", ["HEAD", "GET"])
 @pytest.mark.parametrize(
     "host,handler,probe",
