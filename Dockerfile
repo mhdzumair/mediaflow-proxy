@@ -61,6 +61,15 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && apt-get clean \
     && rm -rf /var/lib/apt/lists/*
 
+# Optional Intel media driver for the amd64 VAAPI image.
+ARG INSTALL_INTEL_MEDIA_DRIVER=0
+RUN if [ "$INSTALL_INTEL_MEDIA_DRIVER" = 1 ]; then \
+      sed -i 's/^Components: main$/Components: main contrib non-free non-free-firmware/' /etc/apt/sources.list.d/debian.sources && \
+      apt-get update && apt-get install -y --no-install-recommends intel-media-va-driver-non-free vainfo && \
+      test -f /usr/lib/x86_64-linux-gnu/dri/iHD_drv_video.so && \
+      rm -rf /var/lib/apt/lists/*; \
+    fi
+
 # Create a non-root user
 RUN useradd -m -u 1000 mediaflow_proxy
 

@@ -241,3 +241,39 @@ for url in encoded_urls:
 MediaFlow Proxy now supports preserving filenames in URLs, which is particularly useful for media players like Infuse that use the filename to fetch metadata. When you include a `filename` parameter in your request, the proxy will ensure this information is preserved and properly passed to the media player.
 
 This feature helps media players display the correct title and fetch appropriate metadata instead of showing generic names like "Stream".
+
+### Optional FFmpeg backend for progressive streams
+
+Set `TRANSCODE_BACKEND=ffmpeg` and keep `ENABLE_TRANSCODE=true` to use FFmpeg for
+`/proxy/stream?transcode=true`. PyAV remains the default. HLS, Telegram and
+AceStream keep their existing handlers. This backend requires Linux, FFmpeg and
+ffprobe. Supply the final HTTP(S) URL of an MP4, MOV, WebM or Matroska file.
+Redirects are rejected. The output is fragmented MP4. Use `start` in seconds
+for a new request. Converted output does not support byte seeking.
+
+For Intel VAAPI, build the amd64 image with `--build-arg INSTALL_INTEL_MEDIA_DRIVER=1`
+to include Debian's non-free iHD driver. Pass the render node and its numeric group
+to the container. Run the synthetic test before enabling playback.
+
+```sh
+docker build --build-arg INSTALL_INTEL_MEDIA_DRIVER=1 -t mediaflow-vaapi .
+docker run --rm --network none --device /dev/dri/renderD128 \
+  --group-add "$(stat -c %g /dev/dri/renderD128)" -e LIBVA_DRIVER_NAME=iHD \
+  mediaflow-vaapi python -m tests.intel_smoke
+```
+
+* `TRANSCODE_PREFER_GPU=false` selects libx264. With GPU preference enabled, set
+  `FFMPEG_CPU_FALLBACK=true` to retry in software if VAAPI fails before streaming.
+* `FFMPEG_MAX_SESSIONS` defaults to one. Probing and conversion share this limit
+  across workers using the same temporary directory. Excess requests return 503.
+* `FFMPEG_GENERATED_STREAMS=true` opts new batch URLs from `/generate_urls` into
+  codec checks for MKV, MP4, M4V and WebM filenames. Explicit `transcode` values
+  take precedence. Automatic mode skips probing for hosts with an active
+  rate-limit handler so HEAD and GET use the regular proxy's coordination.
+* Automatic mode leaves PQ and HLG video alone. Explicit conversion rejects
+  these sources because the pipeline does not perform tone mapping. H.264
+  8-bit 4:2:0 with AAC or no audio goes through the usual proxy in automatic
+  mode unless a time seek was requested.
+* Conversion selects the first video track excluding cover art and the first
+  audio track. Non-AAC audio becomes stereo AAC. Compatible video is copied
+  when starting at zero. Embedded subtitles and secondary tracks are omitted.

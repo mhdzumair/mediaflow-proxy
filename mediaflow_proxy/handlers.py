@@ -281,9 +281,7 @@ async def handle_stream_request(
     rate_handler = get_rate_limit_handler(rate_limit_handler_id, video_url)
 
     # Check if rate limiting features are needed and Redis is available
-    needs_rate_limiting = (
-        rate_handler.cooldown_seconds > 0 or rate_handler.use_head_cache or rate_handler.use_stream_gate
-    )
+    needs_rate_limiting = rate_handler.requires_coordination
     redis_available = is_redis_configured()
 
     if needs_rate_limiting:

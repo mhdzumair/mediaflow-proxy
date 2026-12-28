@@ -209,6 +209,15 @@ async def generate_urls(request: GenerateMultiUrlRequest):
         if "api_password" not in query_params and request.api_password:
             query_params["api_password"] = request.api_password
 
+        if (
+            settings.enable_transcode
+            and settings.transcode_backend == "ffmpeg"
+            and settings.ffmpeg_generated_streams
+            and url_item.endpoint == "/proxy/stream"
+            and (url_item.filename or "").lower().endswith((".mkv", ".mp4", ".m4v", ".webm"))
+        ):
+            query_params.setdefault("ffmpeg_auto", "1")
+
         # Generate the encoded URL
         return encode_mediaflow_proxy_url(
             mediaflow_proxy_url=request.mediaflow_proxy_url,

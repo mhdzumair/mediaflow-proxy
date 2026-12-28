@@ -40,6 +40,7 @@ from mediaflow_proxy.utils.http_utils import (
     ProxyRequestHeaders,
     apply_header_manipulation,
 )
+from mediaflow_proxy.utils.rate_limit_handlers import get_rate_limit_handler
 from mediaflow_proxy.utils.stream_transformers import apply_transformer_to_bytes
 
 
@@ -748,10 +749,24 @@ async def proxy_stream_endpoint(
     if stream_hostname:
         await _check_not_internal_address(stream_hostname)
 
-    # Handle transcode mode — transcode uses time-based seeking, not byte ranges
+    rate_limit_handler_id = None if ratelimit == "none" else ratelimit
+    # A probe opens its own GET outside the shared HEAD cache and stream gate.
+    automatic = (
+        settings.ffmpeg_generated_streams
+        and request.query_params.get("ffmpeg_auto") == "1"
+        and "transcode" not in request.query_params
+        and not get_rate_limit_handler(rate_limit_handler_id, destination).requires_coordination
+    )
+    if transcode and not settings.enable_transcode:
+        raise HTTPException(status_code=503, detail="Transcoding support is disabled")
+    if settings.enable_transcode and settings.transcode_backend == "ffmpeg" and (transcode or automatic):
+        from mediaflow_proxy.remuxer.ffmpeg_stream import stream_mp4
+
+        converted = await stream_mp4(request, destination, proxy_headers.request, start or 0.0, automatic=automatic)
+        if converted is not None:
+            return converted
+
     if transcode:
-        if not settings.enable_transcode:
-            raise HTTPException(status_code=503, detail="Transcoding support is disabled")
         HTTPMediaSource, handle_transcode, _, _, _ = _load_transcode_components()
         transcode_headers = dict(proxy_headers.request)
         transcode_headers.pop("range", None)
@@ -784,9 +799,6 @@ async def proxy_stream_endpoint(
             content_disposition = f"attachment; filename*=UTF-8''{encoded_filename}"
 
         proxy_headers.response.update({"content-disposition": content_disposition})
-
-    # Handle "none" as explicit disable
-    rate_limit_handler_id = None if ratelimit == "none" else ratelimit
 
     return await proxy_stream(request.method, destination, proxy_headers, transformer, rate_limit_handler_id)
 
